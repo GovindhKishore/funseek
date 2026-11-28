@@ -10,12 +10,7 @@ class VectorRetriever:
     index: "VectorIndex"
 
     def search(self, query: str, top_k: int = 20, similarity_threshold: float = 0.3) -> list[ScoredFunction]:
-        query_embedding = self.index.model.encode([query]).tolist()
-
-        results = self.index.collection.query(
-            query_embeddings=query_embedding,
-            n_results=top_k,
-        )
+        results = self.index.collection.query(query_texts=[query], n_results=top_k)
 
         ids = results["ids"][0]
         if not ids:

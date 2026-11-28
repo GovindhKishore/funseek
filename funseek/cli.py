@@ -15,15 +15,14 @@ from funseek.providers.gemini import GeminiProvider
 from funseek.providers.ollama import OllamaProvider
 
 
+os.environ["TQDM_DISABLE"] = "1"
+
 REGISTRY_PATH = Path.home() / ".funseek" / "registry.json"
 BM25_DIR = Path.home() / ".funseek" / "bm25"
 GRAPH_DIR = Path.home() / ".funseek" / "graphs"
 CHROMA_DIR = Path.home() / ".funseek" / "chroma"
 
 VALID_KEY_PROVIDERS = {"gemini"}
-
-os.environ["HF_HUB_DISABLE_PROGRESS_BARS"] = "1"
-os.environ["HF_HUB_VERBOSITY"] = "error"
 
 console = Console(highlight=False)
 error_console = Console(stderr=True, highlight=False)
@@ -38,6 +37,7 @@ class CorruptedRegistryError(Exception):
 def compute_project_hash(folder: Path) -> str:
     return hashlib.sha256(folder.as_posix().encode("utf-8")).hexdigest()
 
+
 def load_registry() -> dict:
     if not REGISTRY_PATH.exists():
         return {}
@@ -48,6 +48,7 @@ def load_registry() -> dict:
     if not isinstance(registry, dict):
         raise CorruptedRegistryError(f"Registry file {REGISTRY_PATH} is corrupted.")
     return registry
+
 
 def safe_load_registry_index_cmds() -> dict:
     try:
@@ -71,9 +72,11 @@ def safe_load_registry_index_cmds() -> dict:
                 raise typer.Exit(code=0)
             return {}
 
+
 def save_registry(registry: dict) -> None:
     REGISTRY_PATH.parent.mkdir(parents=True, exist_ok=True)
     REGISTRY_PATH.write_text(json.dumps(registry, indent=2), encoding="utf-8")
+
 
 def get_file_mtimes(folder: Path, include_tests: bool) -> dict[str, float]:
     skip_dirs = {
@@ -98,6 +101,16 @@ def get_file_mtimes(folder: Path, include_tests: bool) -> dict[str, float]:
                 file_mtimes[filepath.as_posix()] = filepath.stat().st_mtime
 
     return file_mtimes
+
+
+def warm_up_embedding_model(status, label: str) -> None:
+    from chromadb.utils.embedding_functions import DefaultEmbeddingFunction
+
+    # Warm-up: makes Chroma verify the ONNX model cache, downloading or repairing it if missing or partial.
+    status.update("Getting the embedding model ready. If it's missing or damaged, it will be freshly downloaded (may take a few minutes)")
+    DefaultEmbeddingFunction()(["warmup"])
+    status.update(label)
+
 
 def get_indexes(folder: Path, no_index: bool, include_tests: bool, timings: bool) -> tuple["BM25Index", "VectorIndex", "GraphIndex", float, float, float]:
     if not no_index:
@@ -130,10 +143,12 @@ def get_indexes(folder: Path, no_index: bool, include_tests: bool, timings: bool
 
         try:
             console.print()
-            with console.status("Fetching indexes...", spinner="arc"):
+            with console.status("Fetching indexes...", spinner="arc") as status:
                 from funseek.indexing.bm25_index import BM25Index
                 from funseek.indexing.vector_index import VectorIndex
                 from funseek.indexing.graph_index import GraphIndex
+
+                warm_up_embedding_model(status, "Fetching indexes...")
 
                 tb0 = time.perf_counter()
                 bm25_index = BM25Index.load(BM25_DIR / f"{project_hash}.pkl")
@@ -143,7 +158,6 @@ def get_indexes(folder: Path, no_index: bool, include_tests: bool, timings: bool
                 vector_index = VectorIndex.load(
                     collection_name=project_hash,
                     persist_path=CHROMA_DIR,
-                    model_name=indexed_project["vector_index_embedding_model"],
                 )
                 tv1 = time.perf_counter()
 
@@ -185,10 +199,12 @@ def get_indexes(folder: Path, no_index: bool, include_tests: bool, timings: bool
 
         try:
             console.print()
-            with console.status("Building indexes...", spinner="arc"):
+            with console.status("Building indexes...", spinner="arc") as status:
                 from funseek.indexing.bm25_index import BM25Index
                 from funseek.indexing.vector_index import VectorIndex
                 from funseek.indexing.graph_index import GraphIndex
+
+                warm_up_embedding_model(status, "Building indexes...")
 
                 ttb0 = time.perf_counter()
                 bm25_index = BM25Index.build(functions)
@@ -322,10 +338,12 @@ def index(folder: Path, timings: bool = False, include_tests: bool = False):
 
     try:
         console.print()
-        with console.status("Building BM25, Vector, and Graph indexes...", spinner="arc"):
+        with console.status("Building BM25, Vector, and Graph indexes...", spinner="arc") as status:
             from funseek.indexing.bm25_index import BM25Index
             from funseek.indexing.vector_index import VectorIndex
             from funseek.indexing.graph_index import GraphIndex
+
+            warm_up_embedding_model(status, "Building BM25, Vector, and Graph indexes...")
 
             tb0 = time.perf_counter()
             bm25_index = BM25Index.build(functions)
@@ -359,7 +377,7 @@ def index(folder: Path, timings: bool = False, include_tests: bool = False):
     file_mtimes = get_file_mtimes(folder, include_tests)
     registry[project_hash] = {
         "folder": folder.as_posix(),
-        "vector_index_embedding_model": vector_index.model_name,
+        "vector_index_embedding_model": "all-MiniLM-L6-v2", # chroma default embedding model
         "file_mtimes": file_mtimes,
         "include_tests": include_tests,
     }
@@ -420,10 +438,12 @@ def reindex(folder: Path, timings: bool = False, include_tests: bool = False):
 
     try:
         console.print()
-        with console.status("Building BM25, Vector, and Graph indexes...", spinner="arc"):
+        with console.status("Building BM25, Vector, and Graph indexes...", spinner="arc") as status:
             from funseek.indexing.bm25_index import BM25Index
             from funseek.indexing.vector_index import VectorIndex
             from funseek.indexing.graph_index import GraphIndex
+
+            warm_up_embedding_model(status, "Building BM25, Vector, and Graph indexes...")
 
             tb0 = time.perf_counter()
             bm25_index = BM25Index.build(functions)
@@ -458,7 +478,7 @@ def reindex(folder: Path, timings: bool = False, include_tests: bool = False):
 
     registry[project_hash] = {
         "folder": folder.as_posix(),
-        "vector_index_embedding_model": vector_index.model_name,
+        "vector_index_embedding_model": "all-MiniLM-L6-v2", # chroma default embedding model
         "file_mtimes": file_mtimes,
         "include_tests": include_tests,
     }
