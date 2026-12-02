@@ -112,6 +112,13 @@ def warm_up_embedding_model(status, label: str) -> None:
     status.update(label)
 
 
+def rel(f, folder):
+    try:
+        return Path(f).relative_to(folder).as_posix()
+    except ValueError:
+        return Path(f).as_posix()
+
+
 def get_indexes(folder: Path, no_index: bool, include_tests: bool, timings: bool) -> tuple["BM25Index", "VectorIndex", "GraphIndex", float, float, float]:
     if not no_index:
         project_hash = compute_project_hash(folder)
@@ -142,7 +149,6 @@ def get_indexes(folder: Path, no_index: bool, include_tests: bool, timings: bool
                 raise typer.Exit(code=0)
 
         try:
-            console.print()
             with console.status("Fetching indexes...", spinner="arc") as status:
                 from funseek.indexing.bm25_index import BM25Index
                 from funseek.indexing.vector_index import VectorIndex
@@ -198,7 +204,6 @@ def get_indexes(folder: Path, no_index: bool, include_tests: bool, timings: bool
 
 
         try:
-            console.print()
             with console.status("Building indexes...", spinner="arc") as status:
                 from funseek.indexing.bm25_index import BM25Index
                 from funseek.indexing.vector_index import VectorIndex
@@ -321,10 +326,16 @@ def index(folder: Path, timings: bool = False, include_tests: bool = False):
         tp1 = time.perf_counter()
 
     if parser.skipped_files:
+        total = len(parser.skipped_files)
+        shown_skips = parser.skipped_files[:3]
+        rest = total - len(shown_skips)
+
+        lines = "\n".join([f"  {escape(rel(f, folder))}" for f in shown_skips])
+        more = f"\n  ...\n  and [cyan]{rest}[/cyan] more" if rest > 0 else ""
         error_console.print(
-            f"[bold yellow]Warning: [/bold yellow]Skipped [cyan]{len(parser.skipped_files)}[/cyan] file(s) "
+            f"[bold yellow]Warning: [/bold yellow]Skipped [cyan]{total}[/cyan] file(s) "
             f"that could not be parsed (for example syntax errors, unsupported encoding, unreadable files, or very deeply nested code). "
-            f"Functions in them will not be searchable."
+            f"Functions in them will not be searchable:\n{lines}{more}"
         )
         console.print()
 
@@ -335,9 +346,9 @@ def index(folder: Path, timings: bool = False, include_tests: bool = False):
     console.print(f"Parsed [cyan]{len(functions)}[/cyan] functions")
     if timings:
         console.print(f"[dim]Parsing took [cyan]{tp1 - tp0:.2f}[/cyan] seconds.[/dim]")
+        console.print()
 
     try:
-        console.print()
         with console.status("Building BM25, Vector, and Graph indexes...", spinner="arc") as status:
             from funseek.indexing.bm25_index import BM25Index
             from funseek.indexing.vector_index import VectorIndex
@@ -412,11 +423,18 @@ def reindex(folder: Path, timings: bool = False, include_tests: bool = False):
         tp1 = time.perf_counter()
 
     if parser.skipped_files:
+        total = len(parser.skipped_files)
+        shown_skips = parser.skipped_files[:3]
+        rest = total - len(shown_skips)
+
+        lines = "\n".join([f"  {escape(rel(f, folder))}" for f in shown_skips])
+        more = f"\n  ...\n  and [cyan]{rest}[/cyan] more" if rest > 0 else ""
         error_console.print(
-            f"[bold yellow]Warning: [/bold yellow]Skipped [cyan]{len(parser.skipped_files)}[/cyan] file(s) "
+            f"[bold yellow]Warning: [/bold yellow]Skipped [cyan]{total}[/cyan] file(s) "
             f"that could not be parsed (for example syntax errors, unsupported encoding, unreadable files, or very deeply nested code). "
-            f"Functions in them will not be searchable."
+            f"Functions in them will not be searchable:\n{lines}{more}"
         )
+        console.print()
 
     if not functions:
         error_console.print(f"[bold yellow]Warning: [/bold yellow]No functions found in {escape(str(folder))}. Nothing to index.")
@@ -425,6 +443,7 @@ def reindex(folder: Path, timings: bool = False, include_tests: bool = False):
     console.print(f"Parsed [cyan]{len(functions)}[/cyan] functions")
     if timings:
         console.print(f"[dim]Parsing took [cyan]{tp1 - tp0:.2f}[/cyan] seconds.[/dim]")
+        console.print()
 
     if project_hash in registry:
         del registry[project_hash]
@@ -437,7 +456,6 @@ def reindex(folder: Path, timings: bool = False, include_tests: bool = False):
         raise typer.Exit(code=1)
 
     try:
-        console.print()
         with console.status("Building BM25, Vector, and Graph indexes...", spinner="arc") as status:
             from funseek.indexing.bm25_index import BM25Index
             from funseek.indexing.vector_index import VectorIndex
