@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "funseek"
-version = "0.1.12"
+version = "0.1.2"
 description = "Find the Python function that does X, without knowing its name or where it resides."
 authors = [
     { name = "Govindh Kishore" },
