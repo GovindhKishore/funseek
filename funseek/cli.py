@@ -143,8 +143,8 @@ def get_indexes(folder: Path, no_index: bool, include_tests: bool, timings: bool
         if current_mtimes != indexed_project["file_mtimes"]:
             error_console.print(f"[bold yellow]Warning: [/bold yellow]Files in {escape(str(folder))} have changed since last index.")
             proceed = typer.confirm("Search anyway with the existing index?", default=True)
+            console.print()
             if not proceed:
-                console.print()
                 console.print(f"Run 'fun reindex {escape(str(folder))}' to update.")
                 raise typer.Exit(code=0)
 
@@ -673,7 +673,7 @@ def set_api_key(provider: str, api_key: str):
     from funseek import config
 
     if provider not in VALID_KEY_PROVIDERS:
-        error_console.print(f"[b red]Error: [/b red]Unknown provider: {escape(str(provider))}. Valid options: {', '.join(VALID_KEY_PROVIDERS)}")
+        error_console.print(f"[b red]Error: [/b red]Unknown provider: {escape(str(provider))}. Valid provider(s): {', '.join(VALID_KEY_PROVIDERS)}")
         raise typer.Exit(code=1)
 
     if config.set_api_key(provider, api_key):
@@ -688,7 +688,7 @@ def get_api_key(provider: str):
     from funseek import config
 
     if provider not in VALID_KEY_PROVIDERS:
-        error_console.print(f"[b red]Error: [/b red]Unknown provider: {escape(str(provider))}. Valid providers: {', '.join(VALID_KEY_PROVIDERS)}")
+        error_console.print(f"[b red]Error: [/b red]Unknown provider: {escape(str(provider))}. Valid provider(s): {', '.join(VALID_KEY_PROVIDERS)}")
         raise typer.Exit(code=1)
 
     api_key = config.get_api_key(provider)
@@ -704,7 +704,7 @@ def clear_api_key(provider: str):
     from funseek import config
 
     if provider not in VALID_KEY_PROVIDERS:
-        error_console.print(f"[b red]Error: [/b red]Unknown provider: {escape(str(provider))}. Valid providers: {escape(', '.join(VALID_KEY_PROVIDERS))}")
+        error_console.print(f"[b red]Error: [/b red]Unknown provider: {escape(str(provider))}. Valid provider(s): {escape(', '.join(VALID_KEY_PROVIDERS))}")
         raise typer.Exit(code=1)
 
     if config.clear_api_key(provider):
