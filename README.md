@@ -31,20 +31,20 @@ Both `funseek` and the shorter `fun` invoke the same program.
 
 ## Contents
 
-1. [Why it exists](#why-it-exists)
+1. [Why funseek](#why-funseek)
 2. [Installation](#installation)
 3. [Quickstart](#quickstart)
 4. [CLI reference](#cli-reference)
-5. [How it works and the Math](#how-it-works-and-the-math)
+5. [How it works](#how-it-works)
 6. [Evaluation](#evaluation)
-7. [Tuning guide](#tuning-guide)
-8. [Behavior worth knowing](#behavior-worth-knowing)
+7. [Tuning](#tuning)
+8. [Usage notes](#usage-notes)
 9. [Limitations](#limitations)
 10. [Project layout](#project-layout)
 
 ---
 
-## Why it exists
+## Why funseek
 
 When you join a project or work inside an unfamiliar module, the hard question is rarely "what does this function do?". It is "where is the code that does X?".
 
@@ -95,8 +95,7 @@ Requires Python 3.10 or newer.
 
 ### First run
 
-- The first run of `index` or `search` imports the `sentence-transformers` library and downloads the `all-MiniLM-L6-v2` model weights to build or load the index. This initial setup takes a moment.
-- If you need higher priority and higher rate-limited downloads, set a free token: `HF_TOKEN=<your token>`.
+- The first `index` or `search` run downloads the ~80 MB ONNX `all-MiniLM-L6-v2` model if missing or corrupted, caching it in `~/.cache/chroma/`. Subsequent runs work offline; rerun the command if the download is interrupted.
 - Indexes are stored in `.funseek` in your home folder.
 
 ---
@@ -208,7 +207,7 @@ Keys are kept in your operating system's credential store (Windows Credential Ma
 
 ---
 
-## How it works and the Math
+## How it works
 
 ### 1. Parsing
 
@@ -262,12 +261,13 @@ The reranker is defensive. If the call fails, the response is not valid JSON, or
 | Item     | Value                                                                                                                                                                      |
 |----------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | Corpus   | scikit-learn: `model_selection`, `preprocessing` and other subpackages (about 1,260 functions)                                                                             |
-| Snapshot | funseek [`64e67a4`](https://github.com/GovindhKishore/funseek/commit/64e67a4); scikit-learn [`c1f21786a8`](https://github.com/scikit-learn/scikit-learn/commit/c1f21786a8) |
+| Snapshot | funseek [`b1bc51f`](https://github.com/GovindhKishore/funseek/commit/b1bc51f); scikit-learn [`c1f21786a8`](https://github.com/scikit-learn/scikit-learn/commit/c1f21786a8) |
 | Tests    | Excluded from the index                                                                                                                                                    |
 | Queries  | 30 natural-language queries, about a quarter with realistic typos and mistakes.                                                                                            |
 | Labels   | Graded: **exact** (grade 2) and **related** (grade 1)                                                                                                                      |
 
 Queries describe what a function does. Labels indicate whether the function is directly relevant (grade 2), related (grade 1), or unrelated (grade 0) to the query.
+
 ### Metrics
 
 Let $G$ be the set of labeled functions of a query (grades 1 and 2), and $\text{top}_k$ the first $k$ distinct results.
@@ -295,15 +295,15 @@ Weights: BM25 0.9, semantic 1.0, structural 0.3; one graph hop; seeds = top 10 o
 | Configuration               |      MRR@5 |     Prec@5 |    nDCG@10 |  Recall@10 |  Recall@15 |  Recall@20 |
 |-----------------------------|-----------:|-----------:|-----------:|-----------:|-----------:|-----------:|
 | BM25 only                   |     0.4194 |     0.1867 |     0.4758 |     0.5500 |     0.5778 |     0.6111 |
-| Semantic only               |     0.5122 |     0.2133 |     0.5460 |     0.6278 |     0.6722 |     0.7222 |
-| Structural only             |     0.0917 |     0.1467 |     0.2687 |     0.4056 |     0.4583 |     0.4583 |
-| BM25 + Semantic (no graph)  |     0.5389 |     0.2333 |     0.5575 |     0.6444 |     0.7111 |     0.7389 |
-| **BM25 + Semantic + Graph** | **0.6022** | **0.2533** | **0.6016** | **0.6833** | **0.7444** | **0.7889** |
+| Semantic only               |     0.5417 |     0.2267 |     0.5615 |     0.6278 |     0.7056 |     0.7222 |
+| Structural only             |     0.0744 |     0.1533 |     0.2737 |     0.4333 |     0.4583 |     0.4583 |
+| BM25 + Semantic (no graph)  |     0.5472 |     0.2333 |     0.5534 |     0.6278 |     0.7111 |     0.7389 |
+| **BM25 + Semantic + Graph** | **0.6022** | **0.2467** | **0.6037** | **0.6833** | **0.7444** | **0.7889** |
 
 What this shows:
 
-- Fusing keyword and semantic search improves on semantic search alone on MRR@5 (0.5389 vs 0.5122), Recall@15, and Recall@20, while nDCG@10 is roughly equal (0.5575 vs 0.5460).
-- Adding the call graph gives the best result on MRR@5, Precision@5, nDCG@10, Recall@10, Recall@15, and Recall@20. Against the same system without the graph, the gain is about +0.063 MRR@5, +0.044 nDCG@10, and +0.05 Recall@20.
+- Fusing keyword and semantic search perform about the same as semantic search alone: MRR@5 is roughly equal (0.5472 vs 0.5417), nDCG@10 is slightly lower (0.5534 vs 0.5615), and Recall@15 (0.7111 vs 0.7056) and Recall@20 (0.7389 vs 0.7222) are slightly higher.
+- Adding the call graph gives the best score on every metric. Compared with the same system without the graph, it improves MRR@5 by about 0.055, nDCG@10 by about 0.050, and Recall@20 by about 0.050.
 - The structural retriever is weak on its own, as expected, since it can only reach neighbors of seeds. Its value is in fusion.
 
 **Note:** The vector retriever's `min_keep` parameter sets the number of top-ranked results that are always kept, regardless of the similarity threshold. Only results ranked after `MIN_KEEP` are filtered by the threshold. This prevents the semantic retriever from returning an empty list for queries whose best matches are weakly similar.
@@ -325,17 +325,19 @@ Several scoring schemes were compared on the same query set, each changing one t
 
 Hop decay alone and the degree penalty did not help. Jaccard overlap gave a small gain but pulled the graph towards functions that BM25 already finds. Weighting by how many seeds reach a node, and by how highly those seeds ranked, was clearly better.
 
+**Note:** These nDCG@10 values come from an earlier build that ran all-MiniLM-L6-v2 through the Hugging Face sentence-transformers library. The current version runs the same model through ChromaDB's ONNX runtime, which removes the heavy PyTorch dependency and reduces index build, load, and search time.
+
 ### Caveats
 
-- **Small query set.** The evaluation uses 30 queries, so each query shifts the averages noticeably. Differences of a few hundredths between configurations may reflect a single query rather than a real improvement.
-- **In-sample tuning.** Weights were tuned on the same queries that are reported, so the numbers are optimistic.
-- **Incomplete labels.** Unlabelled correct functions count as misses, so absolute scores are lower bounds. Comparisons between configurations are still valid, since all are judged on the same labels.
-- **Corpus-dependent.** **Scale matters.** On the full scikit-learn package (about 11,000 functions including tests) scores are lower for every retriever, because there are many more near-duplicate names. Module-scale search is the intended use case.
-- **Reranker not measured.** The reranker is not part of this table. It measures retrieval quality only.
+- **Small query set:** The evaluation uses 30 queries, so each query shifts the averages noticeably. Differences of a few hundredths between configurations may reflect a single query rather than a real improvement.
+- **In-sample tuning:** Weights were tuned on the same queries that are reported, so the numbers are optimistic.
+- **Incomplete labels:** Unlabelled correct functions count as misses, so absolute scores are lower bounds. Comparisons between configurations are still valid, since all are judged on the same labels.
+- **Corpus-dependent:** **Scale matters.** On the full scikit-learn package (about 11,000 functions including tests) scores are lower for every retriever, because there are many more near-duplicate names. Module-scale search is the intended use case.
+- **Reranker not measured:** The reranker is not part of this table. It measures retrieval quality only.
 
 ---
 
-## Tuning guide
+## Tuning
 
 | Situation                                                 | Try                                                                               |
 |-----------------------------------------------------------|-----------------------------------------------------------------------------------|
@@ -349,27 +351,27 @@ Hop decay alone and the degree penalty did not help. Jaccard overlap gave a smal
 
 ---
 
-## Behavior worth knowing
+## Usage Notes
 
-- **Tests are excluded by default.** Directories named `test` or `tests`, and files named `test_*.py` or `*_test.py`, are skipped. Use `--include-tests` on `index` or `reindex` to include them. Changing the setting for an existing index requires `reindex`.
-- **Stale indexes.** `search` compares file modification times with those recorded at index time. If they differ, it asks whether to proceed.
+- **Tests are excluded by default:** Directories named `test` or `tests`, and files named `test_*.py` or `*_test.py`, are skipped. Use `--include-tests` on `index` or `reindex` to include them. Changing the setting for an existing index requires `reindex`.
+- **Stale indexes:** `search` compares file modification times with those recorded at index time. If they differ, it asks whether to proceed.
 - **`--no-index`** parses and builds in memory, searches, and discards everything. It is useful for one-time searches and writes nothing to disk, but the build takes time on large folders.
-- **Reranker models.** Defaults are `gemini-3.1-flash-lite` and `llama3.2:1b`. Can change using `--model`. A 1B local model may sometimes fail to return valid JSON, in which case the fused results are shown. A larger local model usually reranks better.
+- **Reranker models:** Defaults are `gemini-3.1-flash-lite` and `llama3.2:1b`. Can change using `--model`. A 1B local model may sometimes fail to return valid JSON, in which case the fused results are shown. A larger local model usually reranks better.
 - **Ollama** must be running if using ollama provider for reranking, and the model must be pulled (`ollama pull <model>`).
-- **Registry corruption.** If `.funseek/registry.json` is damaged, it is moved aside to a timestamped backup and rebuilt on the next `index` or `reindex`.
-- **Clickable paths.** Results print `path:line`. Some IDE terminals (PyCharm, for example) only make paths clickable for projects they have indexed.
-- **Interrupted builds.** If you cancel `index` or `reindex` midway, run `reindex` again to completion to create non-corrupted indexes.
-- **Privacy.** With no `--provider`, or with `ollama`, no code leaves your machine. With `gemini`, the source of the top candidates is sent to Google.
+- **Registry corruption:** If `.funseek/registry.json` is damaged, it is moved aside to a timestamped backup and rebuilt on the next `index` or `reindex`.
+- **Clickable paths:** Results print `path:line`. Some IDE terminals (PyCharm, for example) only make paths clickable for projects they have indexed.
+- **Interrupted builds:** If you cancel `index` or `reindex` midway, run `reindex` again to completion to create non-corrupted indexes.
+- **Privacy:** With no `--provider`, or with `ollama`, no code leaves your machine. With `gemini`, the source of the top candidates is sent to Google.
 
 ---
 
 ## Limitations
 
-- **Python only.** Other languages are not parsed.
-- **Approximate call graph.** Calls are matched by name and class, without full import or type resolution. Calls like `obj.method()` on an unknown receiver are not resolved. Functions whose `(name, class)` pair is not unique within the folder are left out of the call graph, so in codebases with heavy name reuse the structural retriever helps less.
+- **Python only:** Other languages are not parsed.
+- **Approximate call graph:** Calls are matched by name and class, without full import or type resolution. Calls like `obj.method()` on an unknown receiver are not resolved. Functions whose `(name, class)` pair is not unique within the folder are left out of the call graph, so in codebases with heavy name reuse the structural retriever helps less.
 - **Small evaluation set** and incomplete labels, as described above.
 - **Embedding model** is general-purpose, not code-specific.
-- **Large repositories.** Indexing time and memory grow with the number of functions. Index the subpackage you work in if a whole repository is slow.
+- **Large repositories:** Indexing time and memory grow with the number of functions. Index the subpackage you work in if a whole repository is slow.
 
 ---
 
