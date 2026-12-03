@@ -209,6 +209,84 @@ Keys are kept in your operating system's credential store (Windows Credential Ma
 
 ## How it works
 
+<details>
+<summary><b>Click to expand the architecture flowchart</b></summary>
+
+```mermaid
+---
+config:
+  theme: mc
+---
+flowchart TB
+ subgraph Index["INDEX TIME"]
+        A["Python codebase"]
+        B["Parser<br>(Python ast)"]
+        C["Function records"]
+        D1["BM25 index"]
+        D2["Vector index"]
+        D3["Call-graph index"]
+        E[("Saved indexes<br>(~/.funseek)")]
+  end
+ subgraph Search["SEARCH TIME"]
+        O["funseek search FOLDER"]
+        G["Load saved<br>indexes"]
+        F["Natural-language<br>query"]
+        H1["BM25 retriever"]
+        H2["Vector retriever"]
+        I["Seed nodes<br>"]
+        J["Graph retriever<br>(1 hop)"]
+        K["RRF fusion<br>(BM25: 0.9,<br>vector: 1.0,<br>graph: 0.3)"]
+        FR["Fused results"]
+        L{"Rerank with LLM?<br>"}
+        YES["<small>Yes</small>"]
+        NO["<small>No</small>"]
+        M["LLM rerank<br>(Gemini/Ollama)"]
+        N["Results"]
+  end
+    A --> B
+    B --> C
+    C --> D1 & D2 & D3
+    D1 --> E
+    D2 --> E
+    D3 --> E
+    O --> G
+    F --> H2 & H1
+    G -- "BM25 index" --> H1
+    G -- "Vector index" --> H2
+    G -- "Call-graph index" --> J
+    H1 -- top 20 --> K
+    H2 -- top 20 --> K
+    H1 -- top 10 --> I
+    H2 -- top 10 --> I
+    I --> J
+    J -- top 10 --> K
+    K --> FR
+    FR --> L
+    L --- YES
+    YES -- "top 20 candidates" --> M
+    L --- NO
+    NO -- "top 10" --> N
+    M --> N
+    M -. "on error: falls back<br>to fused order" .-> N
+    G -. "or build in memory<br>with --no-index" .-> G
+    E -.-> G
+
+    style E fill:#e0e7ff,stroke:#6366f1
+    style K fill:#f3f4f6,stroke:#9ca3af
+    style FR fill:#f3f4f6,stroke:#9ca3af
+    style L fill:#f3f4f6,stroke:#9ca3af
+    style M fill:#fef3c7,stroke:#f59e0b
+    style N fill:#f3f4f6,stroke:#9ca3af
+    style Index fill:#ffffff,stroke:#d1d5db,color:#111827
+    style Search fill:#ffffff,stroke:#d1d5db,color:#111827
+    style YES fill:#e9e9f2,stroke:none,font-weight:bold,font-size:10px,color:#111827
+    style NO fill:#e9e9f2,stroke:none,font-weight:bold,font-size:10px,color:#111827
+
+    classDef default fill:#f3f4f6,stroke:#9ca3af,color:#111827
+    linkStyle default stroke:#374151,stroke-width:1.5px
+```
+</details>
+
 ### 1. Parsing
 
 `funseek` parses every `.py` file with Python's `ast` module and extracts each function and method: name, enclosing class, file, line, docstring, parameters, return type and the function names with class names (if detectable) it calls. Each function becomes a normalized text document used by the keyword and semantic indexes. Files that cannot be parsed are skipped and counted in a warning.
