@@ -20,6 +20,12 @@ def extract_function_source(file: Path, line: int) -> str | None:
     return None
 
 class Reranker:
+    """
+    Rerank fused candidates with an LLM.
+    Sends each candidate's source code and related metadata to the provider and asks for a JSON ranking
+    with a one-sentence explanation per result. If the provider fails, the response
+    is invalid, or nothing can be matched back to the candidates, will fall back to the fused candidates and returns them
+    """
     def __init__(self, provider: BaseProvider, top_n: int = 10):
         self.provider = provider
         self.top_n = top_n

@@ -4,6 +4,14 @@ from dataclasses import dataclass
 
 @dataclass
 class Fuser:
+    """
+    Fuse the BM25, vector and structural rankings with Reciprocal Rank Fusion (RRF).
+    Each function gets a score equal to the sum of weight * (1 / (k + rank)) over
+    the retrievers that retrieved it. The weight of each retriever can be set to suit
+    the codebase. For example, in a codebase with many functions or methods sharing
+    the same name, the structural retriever can introduce a lot of noise, so its
+    weight should be decreased.
+    """
     bm25_weight: float
     vector_weight: float
     structural_weight: float

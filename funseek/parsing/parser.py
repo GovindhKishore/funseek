@@ -23,7 +23,7 @@ class FunctionInfo:
     callees: list[tuple[str, str | None]]
     callers: list[tuple[str, str | None]] = field(default_factory=list)
     class_name: str | None = None
-    composite_doc: str = field(default="", repr=False)
+    composite_doc: str = field(default="", repr=False) # text used to build the BM25 and vector indexes
 
 class CodebaseParser:
     TEST_DIRS = {"tests", "test"}
@@ -131,6 +131,12 @@ class CodebaseParser:
 
     @staticmethod
     def _extract_callees(func_node: ast.FunctionDef | ast.AsyncFunctionDef, current_class: str | None) -> list[tuple[str, str | None]]:
+        """
+        Return the (name, class) pairs of functions called by the given function.
+        Standalone calls (not methods) within the given function gets class None. Calls on self or cls get the same
+        class as the calling function. Any other method call is ambiguous, since the
+        receiver's class can't be resolved, so it gets "UNKNOWN".
+        """
         callees = set()
 
         for node in ast.walk(func_node):

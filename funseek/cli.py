@@ -35,6 +35,11 @@ class CorruptedRegistryError(Exception):
 
 
 def compute_project_hash(folder: Path) -> str:
+    """
+    Return the SHA-256 of the folder's POSIX path.
+    This hash is the key for everything stored about a project: its registry
+    entry, BM25 pickle, graph pickle and Chroma collection name.
+    """
     return hashlib.sha256(folder.as_posix().encode("utf-8")).hexdigest()
 
 
@@ -51,6 +56,12 @@ def load_registry() -> dict:
 
 
 def safe_load_registry_index_cmds() -> dict:
+    """
+    Safely load the registry for index/reindex.
+    If the registry is corrupted (load_registry() raises CorruptedRegistryError),
+    rename it to registry.corrupted-<timestamp>.json as a backup and return an
+    empty dict to start fresh.
+    """
     try:
         registry = load_registry()
         return registry
@@ -79,6 +90,11 @@ def save_registry(registry: dict) -> None:
 
 
 def get_file_mtimes(folder: Path, include_tests: bool) -> dict[str, float]:
+    """
+    Return the modification time of each indexable .py file in the folder.
+    Stored in the registry at index time, and compared before searching to
+    warn the user if any files have changed since indexing.
+    """
     skip_dirs = {
         "__pycache__", ".git", "venv", ".venv", "node_modules", "dist", "build",
         ".eggs", "egg-info", ".idea", ".vscode", ".pytest_cache", ".mypy_cache",
@@ -104,9 +120,12 @@ def get_file_mtimes(folder: Path, include_tests: bool) -> dict[str, float]:
 
 
 def warm_up_embedding_model(status, label: str) -> None:
+    """
+    Makes Chroma verify its all-MiniLM-L6-v2 ONNX model cache, downloading and
+    caching the model if it is missing or partial.
+    """
     from chromadb.utils.embedding_functions import DefaultEmbeddingFunction
 
-    # Warm-up: makes Chroma verify the ONNX model cache, downloading or repairing it if missing or partial.
     status.update("Getting the embedding model ready. If it's missing or damaged, it will be freshly downloaded (may take a few minutes)")
     DefaultEmbeddingFunction()(["warmup"])
     status.update(label)
@@ -120,6 +139,10 @@ def rel(f, folder):
 
 
 def get_indexes(folder: Path, no_index: bool, include_tests: bool, timings: bool) -> tuple["BM25Index", "VectorIndex", "GraphIndex", float, float, float]:
+    """
+    Loads the already-built indexes, or builds new in-memory ones when
+    searching with --no-index for searching.
+    """
     if not no_index:
         project_hash = compute_project_hash(folder)
 
@@ -201,6 +224,7 @@ def get_indexes(folder: Path, no_index: bool, include_tests: bool, timings: bool
         console.print(f"Parsed [cyan]{len(functions)}[/cyan] functions")
         if timings:
             console.print(f"[dim]Parsing took [cyan]{tp1 - tp0:.2f}[/cyan] seconds.[/dim]")
+            console.print()
 
 
         try:
@@ -240,6 +264,12 @@ def search_helper(bm25_retriever: "BM25Retriever",
                   decay_factor: float,
                   num_rerank_candids: int,
                   timings : bool = False) -> list[ScoredFunction]:
+    """
+    Run BM25 and vector search, then use their top results as seed nodes for
+    graph retrieval, and fuse all three rankings with the Fuser.
+    Returns the top num_rerank_candids (default 20) fused results, which are
+    sent to the LLM later for reranking if a provider is specified.
+    """
     tbs0 = time.perf_counter()
     bm25_results = bm25_retriever.search(query)
     tbs1 = time.perf_counter()
@@ -286,6 +316,7 @@ def rerank_results(query: str, candidates: list[ScoredFunction], reranker: Reran
 
     if timings and final[0].retriever == "reranked":
         console.print(f"[dim]Reranking took [cyan]{tr1 - tr0:.2f}[/cyan] seconds.[/dim]")
+        console.print()
     return final
 
 
@@ -601,6 +632,10 @@ def search(
 
 @app.command()
 def clear(folder: Path | None = None, all_items: bool = False):
+    """
+    Delete saved indexes for one folder (--folder) or everything (--all-items).
+    Exactly one option is required to prevent accidental deletion.
+    """
     import shutil
 
     if bool(folder) == all_items:

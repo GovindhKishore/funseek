@@ -1,3 +1,10 @@
+"""
+function-call-graph index: a NetworkX DiGraph with one node per function, keyed by (name, class_name).
+Edges run from caller to callee. Functions whose (name, class_name) appear more than
+once, and callee functions whose receiver class could not be resolved ("UNKNOWN"), are
+omitted from the graph to avoid node collisions and to keep noise out of the fuser.
+"""
+
 from pathlib import Path
 from dataclasses import dataclass
 import pickle

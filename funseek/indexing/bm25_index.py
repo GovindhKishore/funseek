@@ -16,6 +16,10 @@ STOPWORDS = {
 _TOKEN_REGEX = re.compile(r"[a-z0-9]+")
 
 def tokenize(text: str) -> list[str]:
+    """
+    Lowercase and split text into alphanumeric tokens, dropping stopwords,
+    digits and single characters.
+    """
     if not text:
         return []
 
